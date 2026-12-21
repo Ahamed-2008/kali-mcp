@@ -35,11 +35,24 @@ kali-mcp/
 └── tools/
     ├── __init__.py
     ├── shell.py          # raw shell access
-    ├── nmap.py           # network scanning
+    ├── binary_ctf.py     # GDB, radare2, and patchelf operations
+    ├── binary_info.py    # binary and ELF analysis
+    ├── file_analyze.py   # file metadata and extraction
+    ├── ffuf.py           # web fuzzing
+    ├── gobuster.py       # directory and file enumeration
+    ├── hash_identify.py  # hash format identification
+    ├── hashcat_run.py    # hashcat cracking
+    ├── hydra.py          # credential testing
+    ├── john_crack.py     # John the Ripper cracking
+    ├── network_ctf.py    # nmap, nc, socat, curl, and wget operations
     ├── nikto.py          # web vulnerability scanning
-    ├── gobuster.py       # directory enumeration
+    ├── nmap.py           # network scanning
+    ├── pcap_summary.py   # packet capture analysis
+    ├── python_ctf.py     # Python challenge scripts
+    ├── rop_gadgets.py    # ROP gadget discovery
     ├── sqlmap.py         # SQL injection testing
-    └── hydra.py          # brute force login attacks
+    ├── stego_ctf.py      # steganography and extraction operations
+    └── web_ctf.py        # whatweb, wpscan, and cewl operations
 ```
 
 ---
@@ -117,7 +130,7 @@ Verify the server is connected:
 You should see:
 
 ```
-🟢 kali - Ready (6 tools)
+🟢 kali - Ready (19 tools)
 ```
 
 ---
@@ -135,11 +148,16 @@ You should see:
 | `ffuf_scan` | Web path discovery with ffuf |
 | `hash_identify` | Suggest likely hash formats with hashid |
 | `john_crack` | Test a challenge hash file with John the Ripper |
+| `hashcat_run` | Crack a challenge hash file with hashcat using an explicit hash mode and wordlist |
 | `binary_info` | Inspect binary type, protections, ELF metadata, and strings |
 | `rop_gadgets` | Search a binary for ROP gadgets |
 | `file_analyze` | Inspect file metadata and embedded signatures, then extract files |
 | `pcap_summary` | Summarize a packet capture with tshark and capinfos |
 | `python_ctf` | Run a Python challenge script inside Kali |
+| `binary_ctf_tool` | Inspect a binary with GDB or radare2, or change its ELF interpreter with patchelf |
+| `network_ctf_tool` | Run nmap, netcat, socat, curl, or wget for CTF network tasks |
+| `stego_ctf_tool` | Inspect or extract embedded data with foremost, zsteg, or steghide |
+| `web_ctf_tool` | Run whatweb, wpscan, or cewl against a CTF web challenge |
 
 ---
 
