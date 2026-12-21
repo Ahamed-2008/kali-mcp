@@ -7,7 +7,7 @@ An MCP (Model Context Protocol) server that lets an AI assistant run commands in
 ## How It Works
 
 ```
-Gemini CLI  →  MCP container (stdio)  →  SSH  →  Kali container
+LLM  →  MCP container (stdio)  →  SSH  →  Kali container
 ```
 
 - **Kali container** (`kali`): Kali Linux with nmap, nikto, gobuster, sqlmap, hydra, ffuf, wfuzz, john, hashcat, curl, wget, plus CTF tooling (pwntools, gdb/gef, checksec, ropper, radare2, binwalk, foremost, steghide, exiftool, tshark, hashid, wpscan, whatweb, exploitdb, Ghidra, Metasploit, Volatility 3, RsaCtfTool, zsteg), wordlists, and `sshd`.
@@ -47,7 +47,7 @@ kali-mcp/
 ## Prerequisites
 
 - Docker with the Compose v2 plugin (`docker compose`)
-- Gemini CLI
+- Any LLM
 - OpenSSH `ssh-keygen` (used by `generate-keys.sh`)
 
 ---
