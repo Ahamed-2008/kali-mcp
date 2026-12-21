@@ -1,67 +1,111 @@
 import asyncio
-import subprocess
 import importlib
+import os
 import pkgutil
+import sys
+
+import paramiko
 from mcp.server import Server
 from mcp.server.stdio import stdio_server
 from mcp import types
+
 import tools
 
-# ── Docker executor ──────────────────────────────────────────────
+# ── SSH executor ──────────────────────────────────────────────────
+KALI_HOST = os.environ.get("KALI_HOST", "kali")
+KALI_PORT = int(os.environ.get("KALI_PORT", "22"))
+KALI_USER = os.environ.get("KALI_USER", "root")
+KALI_SSH_KEY = os.environ.get("KALI_SSH_KEY", "/run/secrets/kali_ssh_key")
+
+
 def run_in_kali(cmd: str, timeout: int = 120) -> str:
+    """Run a command in the Kali container over SSH and return its output."""
+    client = paramiko.SSHClient()
+    # Lab-only convenience: accept the Kali host key on first connection.
+    client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
     try:
-        result = subprocess.run(
-            ["docker", "exec", "kali-mcp", "/bin/bash", "-c", cmd],
-            capture_output=True,
-            text=True,
-            timeout=timeout
+        client.connect(
+            hostname=KALI_HOST,
+            port=KALI_PORT,
+            username=KALI_USER,
+            key_filename=KALI_SSH_KEY,
+            timeout=10,
+            allow_agent=False,
+            look_for_keys=False,
         )
-        out = result.stdout or ""
-        err = result.stderr or ""
+        stdin, stdout, stderr = client.exec_command(cmd, timeout=timeout)
+        stdin.close()
+        out = stdout.read().decode("utf-8", errors="replace")
+        err = stderr.read().decode("utf-8", errors="replace")
+        stdout.channel.recv_exit_status()
         return out + (f"\n[stderr]: {err}" if err else "")
-    except subprocess.TimeoutExpired:
-        return "[error]: Command timed out"
-    except Exception as e:
-        return f"[error]: {e}"
+    except paramiko.SSHException as exc:
+        return f"[error]: SSH failure: {exc}"
+    except OSError as exc:
+        return f"[error]: Cannot reach Kali container: {exc}"
+    except Exception as exc:
+        return f"[error]: {exc}"
+    finally:
+        client.close()
 
 # ── Load all plugins ─────────────────────────────────────────────
-server = Server("kali-mcp")
 loaded_tools = {}
 
 for finder, name, _ in pkgutil.iter_modules(tools.__path__):
     module = importlib.import_module(f"tools.{name}")
     plugin = module.tool
     loaded_tools[plugin["name"]] = plugin
-    print(f"✅ Loaded tool: {plugin['name']}", flush=True)
+    # Logs must go to stderr: stdout is reserved for the MCP stdio protocol.
+    print(f"✅ Loaded tool: {plugin['name']}", file=sys.stderr, flush=True)
 
-# ── Register tool list handler ───────────────────────────────────
-@server.list_tools()
-async def list_tools() -> list[types.Tool]:
-    return [
-        types.Tool(
-            name=plugin["name"],
-            description=plugin["description"],
-            inputSchema=plugin["schema"]
-        )
-        for plugin in loaded_tools.values()
-    ]
+# ── Tool handlers (current MCP SDK callback API) ────────────────
+async def list_tools(_ctx, _params):
+    return types.ListToolsResult(
+        tools=[
+            types.Tool(
+                name=plugin["name"],
+                description=plugin["description"],
+                inputSchema=plugin["schema"],
+            )
+            for plugin in loaded_tools.values()
+        ]
+    )
 
-# ── Register tool call handler ───────────────────────────────────
-@server.call_tool()
-async def call_tool(name: str, arguments: dict) -> list[types.TextContent]:
+
+async def call_tool(_ctx, params):
+    name = params.name
     if name not in loaded_tools:
-        return [types.TextContent(type="text", text=f"[error]: Unknown tool {name}")]
+        return types.CallToolResult(
+            content=[
+                types.TextContent(type="text", text=f"[error]: Unknown tool {name}")
+            ],
+            isError=True,
+        )
 
     plugin = loaded_tools[name]
-    cmd = plugin["build_command"](arguments)
+    cmd = plugin["build_command"](params.arguments or {})
     timeout = plugin.get("timeout", 120)
     output = run_in_kali(cmd, timeout)
 
-    return [types.TextContent(type="text", text=output)]
+    return types.CallToolResult(
+        content=[types.TextContent(type="text", text=output)]
+    )
+
+
+server = Server(
+    "kali-mcp",
+    on_list_tools=list_tools,
+    on_call_tool=call_tool,
+)
 
 # ── Start ────────────────────────────────────────────────────────
 async def main():
-    print(f"🚀 Kali MCP server running with {len(loaded_tools)} tools", flush=True)
+    print(
+        f"🚀 Kali MCP server running with {len(loaded_tools)} tools "
+        f"(SSH target: {KALI_HOST})",
+        file=sys.stderr,
+        flush=True,
+    )
     async with stdio_server() as (read_stream, write_stream):
         await server.run(read_stream, write_stream, server.create_initialization_options())
 

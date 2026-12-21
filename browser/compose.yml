@@ -1,0 +1,14 @@
+services:
+  browser:
+    build: .
+    image: kali-browser-mcp:local
+    init: true
+    stdin_open: true
+    shm_size: 256m
+    network_mode: "${BROWSER_NETWORK_MODE:-none}"
+    security_opt:
+      - no-new-privileges:true
+      - seccomp:./seccomp_profile.json
+    environment:
+      BROWSER_ALLOWED_ORIGINS: "${BROWSER_ALLOWED_ORIGINS:-}"
+      BROWSER_MOCK_ENDPOINTS: "${BROWSER_MOCK_ENDPOINTS:-}"

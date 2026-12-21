@@ -1,0 +1,136 @@
+# syntax=docker/dockerfile:1
+
+FROM kalilinux/kali-rolling
+
+# Avoid interactive debconf prompts (tzdata, etc.) during apt installs.
+ARG DEBIAN_FRONTEND=noninteractive
+
+# Kali's rolling metadata is short-lived; a slightly skewed Docker host clock
+# can otherwise fail the build with "Release file is not valid yet".
+# Package signatures are still verified against the Kali keyring.
+RUN printf 'Acquire::Check-Valid-Until "false";\n' \
+    > /etc/apt/apt.conf.d/99no-check-valid-until
+
+# Normalise the APT source to the current deb822 format and remove any stale
+# one-line source left behind by older base images.
+RUN rm -f /etc/apt/sources.list /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources \
+    && printf '%s\n' \
+        'Types: deb' \
+        'URIs: http://http.kali.org/kali/' \
+        'Suites: kali-rolling' \
+        'Components: main contrib non-free non-free-firmware' \
+        'Signed-By: /usr/share/keyrings/kali-archive-keyring.gpg' \
+        > /etc/apt/sources.list.d/kali.sources
+
+# Install only the tools the MCP plugins call, plus their wordlists and sshd.
+# --no-install-recommends keeps the image small and avoids optional GUI deps.
+# tools/gobuster.py expects /usr/share/wordlists/dirb/common.txt by default.
+RUN set -eu; \
+    for i in 1 2 3; do \
+        if apt-get update; then break; fi; \
+        if [ "$i" -eq 3 ]; then exit 1; fi; \
+        sleep 5; \
+    done; \
+    apt-get install -y --no-install-recommends \
+        bash \
+        ca-certificates \
+        curl \
+        wget \
+        netcat-openbsd \
+        socat \
+        nmap \
+        nikto \
+        gobuster \
+        sqlmap \
+        hydra \
+        ffuf \
+        wfuzz \
+        john \
+        hashcat \
+        dirb \
+        openssh-client \
+        openssh-server \
+        python3-pwntools \
+        gdb \
+        gef \
+        checksec \
+        ropper \
+        radare2 \
+        patchelf \
+        upx-ucl \
+        binwalk \
+        foremost \
+        steghide \
+        stegcracker \
+        libimage-exiftool-perl \
+        tshark \
+        wireshark-common \
+        python3-pycryptodome \
+        python3-z3 \
+        hashid \
+        wordlists \
+        seclists \
+        wpscan \
+        whatweb \
+        cewl \
+        exploitdb \
+        python3-impacket \
+        autorecon \
+        ghidra \
+        metasploit-framework \
+        python3-pip \
+        python3-venv \
+        pipx \
+        build-essential \
+        ruby \
+        ruby-dev \
+        git; \
+    mkdir -p /usr/share/wordlists; \
+    ln -sfn /usr/share/dirb/wordlists /usr/share/wordlists/dirb; \
+    apt-get clean; \
+    rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/*
+
+# Native headers needed by RsaCtfTool's math dependencies.
+RUN set -eu; \
+    apt-get update; \
+    apt-get install -y --no-install-recommends \
+        libgmp3-dev \
+        libmpc-dev \
+        libssl-dev \
+        libffi-dev; \
+    apt-get clean; \
+    rm -rf /var/lib/apt/lists/*
+
+# Non-apt CTF tools. pipx keeps them isolated from the system Python.
+RUN set -eu; \
+    PIPX_HOME=/opt/pipx PIPX_BIN_DIR=/usr/local/bin pipx install volatility3; \
+    PIPX_HOME=/opt/pipx PIPX_BIN_DIR=/usr/local/bin pipx install "git+https://github.com/RsaCtfTool/RsaCtfTool.git"; \
+    gem install zsteg --no-document
+
+# Configure sshd and generate host keys at build time.
+RUN ssh-keygen -A \
+    && mkdir -p /run/sshd \
+    && printf '%s\n' \
+        'PermitRootLogin prohibit-password' \
+        'PasswordAuthentication no' \
+        'PubkeyAuthentication yes' \
+        > /etc/ssh/sshd_config.d/10-kali-mcp.conf
+
+COPY kali-entrypoint.sh /usr/local/bin/kali-entrypoint.sh
+RUN chmod +x /usr/local/bin/kali-entrypoint.sh
+
+# Docker's default capability set drops CAP_NET_ADMIN. The nmap package marks
+# its binary with that capability, which makes execve fail with EPERM inside
+# the container. Keep only the capabilities Docker allows by default.
+RUN setcap cap_net_bind_service,cap_net_raw=eip /usr/lib/nmap/nmap
+
+# Fail the build early if a package name ever drifts in kali-rolling.
+RUN set -eu; \
+    for cmd in nmap nikto gobuster sqlmap hydra ffuf wfuzz john hashcat curl wget nc socat tshark capinfos hashid ropper checksec gdb r2 patchelf binwalk foremost exiftool steghide zsteg whatweb wpscan cewl python3; do \
+        command -v "$cmd" >/dev/null 2>&1 || { echo "missing command: $cmd" >&2; exit 1; }; \
+    done; \
+    test -f /usr/share/wordlists/dirb/common.txt
+
+EXPOSE 22
+
+ENTRYPOINT ["/usr/local/bin/kali-entrypoint.sh"]
