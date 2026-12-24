@@ -22,7 +22,7 @@ services:
     volumes:
       - ./keys/id_ed25519:/run/secrets/kali_ssh_key:ro
     environment:
-      KALI_HOST: kali
+      KALI_HOST: 127.0.0.1
       KALI_PORT: "22"
       KALI_USER: root
       KALI_SSH_KEY: /run/secrets/kali_ssh_key
